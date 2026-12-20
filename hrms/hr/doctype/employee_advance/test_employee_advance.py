@@ -6,7 +6,6 @@ from frappe import _dict
 from frappe.utils import flt, nowdate
 
 import erpnext
-from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.setup.doctype.employee.test_employee import make_employee
 
 from hrms.hr.doctype.employee_advance.employee_advance import (
@@ -24,6 +23,7 @@ from hrms.payroll.doctype.payroll_entry.payroll_entry import get_start_end_dates
 from hrms.payroll.doctype.payroll_entry.test_payroll_entry import make_payroll_entry, setup_salary_structure
 from hrms.payroll.doctype.salary_component.test_salary_component import create_salary_component
 from hrms.payroll.doctype.salary_structure.test_salary_structure import make_salary_structure
+from hrms.tests.test_utils import create_account
 from hrms.tests.utils import HRMSTestSuite, make_user
 
 
@@ -534,6 +534,17 @@ class TestEmployeeAdvance(HRMSTestSuite):
 		entry = make_return_entry(**args)
 		self.assertEqual(entry.company, "_Test Company")
 		self.assertEqual(entry.accounts[0].account, advance.advance_account)
+
+	def test_return_through_additional_salary_needs_read_access_to_the_advance(self):
+		employee_name = make_employee("_T@employee.advance", "_Test Company")
+		advance = make_employee_advance(employee_name)
+		make_payment_entry(advance)
+		doc = frappe.as_json({"name": advance.name, "paid_amount": 1000000})
+
+		with self.set_user(make_user("advance-desk-user@example.com", "Desk User")):
+			self.assertRaises(frappe.PermissionError, create_return_through_additional_salary, doc)
+
+		self.assertEqual(create_return_through_additional_salary(doc).ref_docname, advance.name)
 
 	def test_company_access_with_restricted_employee_advance_account(self):
 		"""Tests that account user permissions skip the company's default employee advance account"""
